@@ -7,11 +7,22 @@ Keeps the full original path (drive letter as first folder), appends every moved
 the moment it moves, refuses never-touch locations, skips locked items. Never deletes anything.
 """
 import datetime
+import errno
 import os
 import shutil
+import stat
 import sys
 
 from broom_common import absolute, bin_dir, ext, refusal, stored_path, utf8_stdout
+
+
+def is_link(p):
+    """Symlink, junction or other reparse point (os.path.isjunction needs Python 3.12)."""
+    try:
+        st = os.lstat(p)
+    except OSError:
+        return False
+    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
 def size_of(p):
@@ -44,7 +55,7 @@ def main():
         src = absolute(row[0])
         cat = row[1] if len(row) > 1 else ""
         why = row[2] if len(row) > 2 else ""
-        if os.path.islink(ext(src)) or getattr(os.path, "isjunction", lambda _: False)(ext(src)):
+        if is_link(ext(src)):
             skipped.append((src, "is a link or junction; move its target instead"))
             continue
         if not os.path.lexists(ext(src)):
@@ -61,11 +72,17 @@ def main():
         size = size_of(src)
         os.makedirs(ext(os.path.dirname(dst)), exist_ok=True)
         try:
-            shutil.move(ext(src), ext(dst))
-        except (OSError, shutil.Error) as e:
-            # A partial cross-drive copy may exist at dst; the source is untouched or partly moved: report it.
-            skipped.append((src, f"locked or failed: {e}"))
-            continue
+            os.rename(ext(src), ext(dst))  # same drive: all or nothing, so a folder with a locked file stays put
+        except OSError as e:
+            if e.errno != errno.EXDEV:
+                skipped.append((src, f"locked or failed: {e}"))
+                continue
+            try:  # another drive: copy, then remove the source
+                shutil.move(ext(src), ext(dst))
+            except (OSError, shutil.Error) as e:
+                # A partial cross-drive copy may exist at dst; the source is untouched or partly moved: report it.
+                skipped.append((src, f"locked or failed: {e}"))
+                continue
         with open(manifest, "a", encoding="utf-8") as m:
             m.write(f"{src}\t{size}\t{cat}\t{why}\n")
         moved += 1

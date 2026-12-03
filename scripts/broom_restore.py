@@ -9,14 +9,14 @@ import os
 import shutil
 import sys
 
-from broom_common import ext, stored_path, utf8_stdout
+from broom_common import absolute, ext, stored_path, utf8_stdout
 
 
 def main():
     utf8_stdout()
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    dated = os.path.abspath(sys.argv[1])
+    dated = absolute(sys.argv[1])
     filters = [f.lower() for f in sys.argv[2:]]
     with open(os.path.join(dated, "MANIFEST.txt"), encoding="utf-8-sig") as f:
         originals = [ln.split("\t")[0].strip() for ln in f if "\t" in ln]
