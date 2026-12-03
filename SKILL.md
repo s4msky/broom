@@ -9,9 +9,9 @@ metadata:
 # Broom
 
 Broom frees disk space without losing anything that matters. It never deletes. It moves:
-- **junk it can prove is junk** → `Broom/Trash`;
-- **things it is not sure about** → `Broom/Maybe trash`, for the user to review;
-- **skill packs** → `Skills`.
+- **junk it can prove is junk** goes to `Broom/Trash`;
+- **things it is not sure about** go to `Broom/Maybe trash`, for the user to review;
+- **skill packs** go to `Skills`.
 
 The user empties the folders. Every move is written to a manifest and can be undone with one command.
 
@@ -56,7 +56,7 @@ Every candidate gets exactly one verdict, written down with its reason:
   - an iteration folder of a job that may still resume.
 - **KEEP:** needed, or on the never-move list. It is not moved.
 
-The rule is: **not proven junk ⇒ never TRASH.** Doubt means MAYBE, unless the item is on the never-move list, where doubt means KEEP.
+The rule is: **if it is not proven junk, it is never TRASH.** Doubt means MAYBE, unless the item is on the never-move list, where doubt means KEEP.
 
 ## Project mode
 
@@ -91,7 +91,7 @@ Before any verdict, read **every** handoff, resume, notes, changelog and TODO do
 python <broom>/scripts/broom_refs.py <project_root> <plan.tsv>
 ```
 
-It prints every doc, script or config line that mentions a candidate, flags lines that sound like unfinished work (resume, rollback, compare, build method, template, baseline, TODO, "not done"…), and lists files *inside* a candidate folder that docs link to.
+It prints every doc, script or config line that mentions a candidate, flags lines that sound like unfinished work (resume, rollback, compare, build method, template, baseline, TODO, "not done" and similar), and lists files *inside* a candidate folder that docs link to.
 
 Act on what it finds:
 - **Mentioned as part of a method or unfinished work:** KEEP. Examples:
@@ -109,9 +109,9 @@ A rebuild counts as possible only if it works **in this environment**. If the bu
 
 | Category | TRASH when | otherwise |
 |---|---|---|
-| Archives (`.zip .7z .rar .tar.* .unitypackage`) | 100 % of members exist unpacked with the same name and size (the scanner shows `n/n FULLY UNPACKED`) | Partial match, or converted files (wav→ogg): MAYBE if the unpacked content is in use, KEEP if it is the only copy of the user's original |
+| Archives (`.zip .7z .rar .tar.* .unitypackage`) | 100 % of members exist unpacked with the same name and size (the scanner shows `n/n FULLY UNPACKED`) | Partial match, or converted files (wav to ogg): MAYBE if the unpacked content is in use, KEEP if it is the only copy of the user's original |
 | Build output (`Build/ dist/ out/ bin/ obj/ target/ .next/ build/`, exported `.exe .pck .apk`, packaged zips) | A build or publish command recreates it from the current source, or a newer build exists | MAYBE (the user may share it) |
-| Caches (`__pycache__ .pytest_cache .mypy_cache .ruff_cache .cache .parcel-cache .turbo .gradle`, test-profile shader caches `*.cache shader_cache/ vulkan/`, `*.blend1`) | Always | — |
+| Caches (`__pycache__ .pytest_cache .mypy_cache .ruff_cache .cache .parcel-cache .turbo .gradle`, test-profile shader caches `*.cache shader_cache/ vulkan/`, `*.blend1`) | Always | n/a |
 | Heavy engine caches (Unity `Library/`, Unreal `DerivedDataCache/ Intermediate/ Saved/`, Godot `.godot/`) | Never automatically | MAYBE only if the project is inactive; else KEEP. Rebuilding means a long reimport. |
 | Dependencies (`node_modules .venv venv env .tox vendor`) | The project is inactive and a lockfile or requirements file recreates them | Active project: KEEP. Tool folder no longer used: MAYBE. |
 | Test, QA and render output (screenshots, frames, logs, videos, probe runs) | From finished tasks, judged by date plus docs | Latest iteration of a paused job: KEEP; unclear: MAYBE |
@@ -119,9 +119,9 @@ A rebuild counts as possible only if it works **in this environment**. If the bu
 | Backups (`*-backup/ .gNN-backup/ copy of *`) | Git history or a newer copy holds the same content (checked with `git log` or a diff of samples) | MAYBE |
 | Duplicates (same name and size) | The copy that nothing references (search for its path or name) | MAYBE |
 | Reference material (cloned repos, samples, tutorials) | Notes exist and no pending task uses it | Keep only the files a pending task still ports; the rest is MAYBE |
-| OS junk and dumps (`*.stackdump *.dmp core.* Thumbs.db .DS_Store`) | Always (except `desktop.ini` on the Desktop itself) | — |
+| OS junk and dumps (`*.stackdump *.dmp core.* Thumbs.db .DS_Store`) | Always (except `desktop.ini` on the Desktop itself) | n/a |
 | Stray copies at the root | The real copy exists and is current (diff) | MAYBE |
-| Anything you cannot explain after investigating | — | MAYBE |
+| Anything you cannot explain after investigating | never | MAYBE |
 
 ### Never move (KEEP, even when in doubt)
 - Source code and project files:
@@ -191,7 +191,7 @@ These are not moved at all, not even into Maybe trash:
 - anything locked or in use (skip it and list it);
 - the Desktop/Broom and Desktop/Skills folders themselves.
 
-For Windows' own space (Windows Update leftovers, old Windows installs, the Recycle Bin), do not move anything. Tell the user to run **Disk Cleanup → Clean up system files**, or Settings → Storage → Temporary files.
+For Windows' own space (Windows Update leftovers, old Windows installs, the Recycle Bin), do not move anything. Tell the user to run **Disk Cleanup**, then **Clean up system files**, or Settings > System > Storage > Temporary files.
 
 ### 4. Computer-mode verdicts
 - **TRASH:**

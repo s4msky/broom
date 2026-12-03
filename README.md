@@ -1,102 +1,183 @@
-# Broom 🧹
+# Broom: safe disk cleanup skill for Claude Code, Codex and other AI coding agents
 
-**Safe disk cleanup for AI coding agents.** Broom is an [Agent Skill](https://docs.claude.com/en/docs/claude-code/skills) for Claude Code. It also works with Codex and any agent that reads `SKILL.md`. It analyses a project folder, or your whole computer, and frees space without ever deleting a file:
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org/)
+[![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-d97757.svg)](https://code.claude.com/docs/en/skills)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#does-it-work-on-macos-and-linux)
 
-- **Proven junk** goes to `Desktop/Broom/Trash`.
-- **Anything uncertain** goes to `Desktop/Broom/Maybe trash`, for you to review.
-- **Skill packs** go to `Desktop/Skills`; the old location keeps working through a link.
-- **Every move** is logged in a manifest and can be undone with one command.
+Broom finds the junk files, caches and old builds that fill your disk, checks that each one really is junk, and moves it to a folder on your Desktop. It works on one project folder or on the whole computer. **It never deletes a file.** Every move is logged with its reason, and one command puts everything back.
 
-You empty the folders yourself, when you are ready.
+Broom is an Agent Skill: a `SKILL.md` file plus a few small Python scripts. In Claude Code, Codex or any agent that reads skills, saying "broom" or "free up disk space" runs the whole cleanup. Without an agent, the scripts work as a plain command line tool.
 
 ## Why
-Agents download, unpack, render, build and cache a lot of files. Projects grow to tens of gigabytes, and nobody remembers what is safe to remove. Broom makes the agent prove each item is junk before touching it:
-- the archive is 100 % unpacked;
-- the build can be recreated from source;
-- the backup is already in git;
-- the file is an exact duplicate.
 
-When there is doubt, the item goes to *Maybe trash*, never to *Trash*.
+AI coding agents download asset packs, unpack archives, render test frames, run builds and fill caches. After a few weeks a project can weigh 40 GB, and nobody remembers which files are safe to remove. Cleaning by guesswork is how people lose a build, a backup or a week of work.
+
+Broom does the slow, careful version:
+
+1. It reads the project first: the README, handoff and TODO notes, build files, `.gitignore`, `git status`, and any jobs that are running or paused.
+2. It checks every candidate against your docs and scripts. Some things stay even though they look like junk: a backup folder that a script still reads, a build folder that holds the only copy of an export template, a screenshot your notes link to.
+3. Proven junk goes to `Desktop/Broom/Trash`.
+4. Anything it is not sure about goes to `Desktop/Broom/Maybe trash` for you to review.
+5. You empty those folders yourself, when you are ready.
+
+The check in step 2 exists because of a real mistake. An early version moved a build folder that held the only copy of a game's release export template. Nothing was lost, because Broom only moves files, and the folder went back to its original path from the manifest. Since then, every candidate is searched for in the project's notes and scripts before it moves.
+
+## What it cleans
+
+- Archives you already extracted (`.zip`, `.tar.gz`, `.unitypackage`), after checking that every file inside exists unpacked with the same name and size.
+- Build output that a build command can recreate: `dist`, `build`, `out`, `target`, `obj`, `bin`, `.next`.
+- Dependency folders such as `node_modules` and `.venv`, in projects you no longer work on.
+- Tool caches: `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.parcel-cache`, `.turbo`, `.gradle`, shader caches from test runs, Blender `*.blend1` backups.
+- Old test output: screenshots, render frames, probe runs and logs from finished tasks.
+- Duplicates with the same name and size. The copy that something references stays.
+- Crash dumps, `*.stackdump`, `Thumbs.db` and `.DS_Store` files.
+
+Heavy engine caches (Unity `Library`, Unreal `DerivedDataCache` and `Intermediate`, Godot `.godot`) only go to Maybe trash, and only for projects you no longer work on, because rebuilding them means a long reimport.
+
+In computer mode it also looks at:
+- your temp folder and crash dumps;
+- npm, pip, uv, Yarn and pnpm caches;
+- NuGet and Gradle caches;
+- browser and Electron app caches;
+- old installers and archives in Downloads;
+- large duplicate files, compared by size and by a hash of their first and last megabyte.
+
+## What it never touches
+
+- Windows, Program Files, ProgramData, `/System`, `/usr` and other system folders, so no installed apps.
+- App settings, saves and browser profiles in `AppData` or `~/Library`. Only their cache folders count as junk.
+- OneDrive, Dropbox and Google Drive folders. Moving files out of a sync folder deletes them in the cloud.
+- `.git` folders.
+- Source code, lockfiles and `.env` files.
+- Anything your app loads at runtime, such as model weights, audio and data files.
+- Original asset packs that exist only once.
+- Docs, licenses and anything a paused job needs to resume.
+
+The first four rules are also enforced in `broom_move.py`, so a wrong line in a plan gets refused instead of moved. Windows short names like `C:\PROGRA~1` are expanded before that check. The other rules are part of the judgement the skill asks the agent to make.
 
 ## Install
-Clone it into your skills folder:
+
+Claude Code:
 
 ```bash
-# Claude Code (user-level, all projects)
 git clone https://github.com/s4msky/broom ~/.claude/skills/broom
-# Codex
+```
+
+Codex:
+
+```bash
 git clone https://github.com/s4msky/broom ~/.codex/skills/broom
 ```
 
-It needs Python 3.8+ and nothing else; it uses the standard library only. It runs on Windows, macOS and Linux.
+Other agents: put the folder wherever your agent loads skills from, or point it at `SKILL.md`.
 
-## Use
-Ask your agent in plain words:
+Python 3.8 or newer is the only requirement. The scripts use the standard library, so there is nothing to pip install.
 
-| You say | Broom does |
-|---|---|
-| `broom` / "clean up this project" | Project mode on the current folder |
-| "broom Downloads" | Project mode on that folder |
-| "broom the whole computer" / "disk is full" | Computer mode: user profile, caches, other drives |
+## Use it
 
-Broom also cleans up after every task it runs: scratch files, render and test output, archives it unpacked, unused downloads.
+Tell your agent:
 
-## How it decides
-1. **Understand.** It reads the README, build files, `.gitignore` and `git status`, and checks running or paused jobs. That tells it what the project loads at runtime and what can be regenerated.
-2. **Measure.** `scripts/broom_scan.py` is a read-only report. It shows:
-   - the largest folders and files, and size by type;
-   - archives, with how many of their files already exist unpacked;
-   - duplicates (hashed in computer mode);
-   - cache folders and their sizes.
-3. **Check references.** `scripts/broom_refs.py` finds every handoff, note, script or config that mentions a candidate, including links relative to a doc's own folder. It flags lines that sound like unfinished work (resume, rollback, "compare with", build method, template, TODO). It also lists files inside a folder that docs link to.
-4. **Classify.** Every item gets exactly one verdict, with written evidence:
-   - **TRASH** if it is proven junk;
-   - **MAYBE** if it is probably junk but not proven;
-   - **KEEP** if it is needed.
-5. **Move.** `scripts/broom_move.py` keeps the full original path and writes the manifest as it goes. It skips locked files and refuses protected locations.
-6. **Report.** You get the size before and after, what moved, the *Maybe trash* table, what was kept and why, and the restore command.
+- "broom" or "clean up this project"
+- "broom my Downloads folder"
+- "my disk is full, broom the whole computer"
 
-### Never touched
-- System folders: `Windows`, `Program Files`, `ProgramData`, `/System`, `/usr`, ….
-- Installed apps.
-- `AppData` and `~/Library`, except known cache folders.
-- Browser profiles, except their caches.
-- Sync folders (OneDrive, Dropbox, Google Drive): moving out of them deletes the files in the cloud.
-- `.git` folders.
-- Source code, lockfiles and secrets.
-- Anything the app loads at runtime.
-- Your original asset packs, if they are not fully duplicated.
-- Docs and licenses.
-- Anything a paused job needs to resume.
+The skill also asks the agent to tidy up after its own tasks: downloads, unpacked archives and renders it no longer needs.
 
-`broom_move.py` enforces the path rules in code, not only in the instructions. Windows short names like `C:\PROGRA~1` are expanded before checking.
+### Example report
 
-## Undo
+A real run on a 48 GB Godot game project, with names changed:
+
+```text
+Broom report: GameProject (project mode)
+Size before: 48.2 GB    after: 20.5 GB
+
+Trash, proven junk (15.0 GB)
+  9.7 GB   11,335 shader cache files from throwaway test profiles
+  3.6 GB   Build/Game.zip, an old build archive already unpacked in Build/Game/
+  1.5 GB   17 asset archives, every file already unpacked
+  0.2 GB   a cloned reference repo, notes already written
+
+Maybe trash, please review (12.6 GB)
+  6.5 GB   tools/UniRig, not used by any doc or script since Nov 30
+  2.5 GB   QA runs from an older milestone (frames and logs)
+  2.3 GB   QA screenshots that no doc links to
+  1.3 GB   before/after renders of a recent fix
+
+Kept on purpose
+  Build/Game/Game.exe   only copy of the release export template
+  .g42-backup/          two asset scripts read it as their source
+  86 screenshots        linked from the project's notes
+
+Undo: python scripts/broom_restore.py "~/Desktop/Broom/Trash/GameProject-2026-12-03"
+```
+
+## Command line use, no agent needed
 
 ```bash
-python scripts/broom_restore.py "~/Desktop/Broom/Trash/<Scope>-<date>"            # everything
-python scripts/broom_restore.py "~/Desktop/Broom/Maybe trash/<Scope>-<date>" Build # matching items
+# What takes space (read only)
+python scripts/broom_scan.py /path/to/project
+python scripts/broom_scan.py --computer
+
+# Where each candidate is mentioned in docs, notes and scripts (read only)
+python scripts/broom_refs.py /path/to/project plan.tsv
+
+# Move the items in plan.tsv to Trash ("maybe" sends them to Maybe trash) and write the manifest
+python scripts/broom_move.py trash MyProject plan.tsv
+
+# Undo everything, or only the items whose path contains a word
+python scripts/broom_restore.py "~/Desktop/Broom/Trash/MyProject-2026-12-03"
+python scripts/broom_restore.py "~/Desktop/Broom/Trash/MyProject-2026-12-03" node_modules
 ```
 
-Restore never overwrites a file that exists again at the original path.
+`plan.tsv` has one item per line: `path <TAB> category <TAB> reason`. Lines starting with `#` are ignored.
 
-## Layout
+| Script | What it does |
+|---|---|
+| `broom_scan.py` | Largest folders and files, size by file type, how much of each archive is already unpacked, duplicates, cache folders. `--computer` adds free space per drive, files of 1 GB or more, cache locations and old installers. |
+| `broom_refs.py` | Finds every doc, note, script or config line that mentions a candidate, and flags lines about unfinished work, such as "resume", "rollback", "baseline" or "build method". |
+| `broom_move.py` | Moves items and keeps their full original path. Writes the manifest one line per item and refuses protected locations, links and junctions. On the same drive each move is all or nothing, so a folder with a locked file stays where it is. Handles paths over 260 characters and files named `NUL` or `CON`. |
+| `broom_restore.py` | Puts items back where they came from, and never overwrites a file that exists again. |
 
-```
-SKILL.md                 instructions the agent follows
-scripts/broom_scan.py    read-only analysis (project or --computer)
-scripts/broom_refs.py    read-only: what mentions or links each candidate
-scripts/broom_move.py    safe move + manifest
-scripts/broom_restore.py undo
-scripts/broom_common.py  paths, Desktop detection, never-touch rules
-```
+## FAQ
 
-## Results
-On a real Godot game project of 45 GB, Broom moved:
-- 15 GB of proven junk (11 000 test shader caches, a duplicate build zip, fully unpacked archives) to *Trash*;
-- 15 GB (an unused 6 GB tool environment, old QA runs) to *Maybe trash*, for the owner to decide.
+### Does Broom delete files?
 
-Nothing was deleted. Its reference check is the result of a real mistake. A first pass moved a build folder that held the only copy of the release template and backups that older handoffs and tools still used. Both came back with the restore script. Broom now catches such items before moving them.
+No. It only moves them. Files are deleted when you empty `Desktop/Broom/Trash` yourself.
+
+### How do I undo a cleanup?
+
+Run `broom_restore.py` on the dated folder. Each item goes back to its exact original path. Add a word after the folder to restore only the items whose path contains it.
+
+### What is the difference between Trash and Maybe trash?
+
+Trash holds items Broom could prove are junk: rebuildable, duplicated, cached or fully unpacked. Maybe trash holds items it could not prove either way. Look through Maybe trash before you empty it.
+
+### Why not use the Recycle Bin?
+
+The Windows Recycle Bin has a size limit. When it fills up, Windows permanently deletes the oldest items, and it offers to permanently delete files that are too big to fit. A large cleanup can lose things that way. Broom keeps everything until you decide, records why each item was moved, and restores with one command.
+
+### Is it safe to run on the whole computer?
+
+Computer mode works only in your user folders, known cache locations and project folders on other drives. System folders, app data and sync folders are refused in code. For Windows Update leftovers and old Windows installs, Broom points you to the built-in Disk Cleanup instead of touching system files.
+
+### Does it work on macOS and Linux?
+
+The scripts know the protected folders on Windows, macOS and Linux. Most real-world testing so far has been on Windows 11, so reports from macOS and Linux users are very welcome.
+
+### Can I use it without Claude or Codex?
+
+Yes. The scripts are plain Python. The agent adds the judgement: it reads your notes and decides between Trash, Maybe trash and keep.
+
+## Contributing
+
+Issues and pull requests are welcome, especially:
+- new cache locations or junk patterns, with where they come from and how they get rebuilt;
+- test reports from macOS and Linux;
+- cases where Broom kept something it should have moved, or moved something it should have kept.
 
 ## License
-MIT © s4msky
+
+MIT, see [LICENSE](LICENSE).
+
+If Broom gave you back some disk space, a star helps other developers find it.
